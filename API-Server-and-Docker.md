@@ -1,6 +1,6 @@
 # API 服务器与 Docker 部署 (API Server & Docker)
 
-BBDown 内置了轻量级 HTTP API 服务器模式（`BBDown serve`），允许其他应用（如 Web 前端、NAS 下载中心、自动化脚本、移动客户端）通过 RESTful API 向 BBDown 提交下载任务并监控下载进度。
+BBDown 内置了高性能 HTTP API 服务器模式（`BBDown serve`），允许通过 RESTful API 在后台运行下载服务，支持任务并发调度、排队队列管理、状态查询以及 Docker 容器化部署。
 
 ---
 
@@ -10,105 +10,176 @@ BBDown 内置了轻量级 HTTP API 服务器模式（`BBDown serve`），允许�
 ```bash
 BBDown serve
 ```
-默认将在本地回环地址 `http://127.0.0.1:23333` 启动服务，最大并发任务数为 3。
+默认在本地回环地址 `http://127.0.0.1:23333` 启动，最大并发槽位为 3。
 
 ### 命令行选项
 
 | 短选项 | 长选项 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
-| `-l` | `--listen` | `http://127.0.0.1:23333` | 监听地址与端口 |
-| | `--max-concurrent` | `3` | 最大并发下载任务数 |
-| | `--serve-token` | *(无)* | API 访问鉴权令牌 |
+| `-l` | `--listen` | `http://127.0.0.1:23333` | 监听的主机与端口 |
+| | `--max-concurrent` | `3` | 最大同时执行下载的任务数量 |
+| | `--serve-token` | *(无)* | API 访问安全鉴权令牌 |
 
-### 生产环境与对外暴露示例
+### 生产环境启动示例
 ```bash
-BBDown serve -l http://0.0.0.0:23333 --max-concurrent 5 --serve-token "your_secret_token"
+BBDown serve -l http://0.0.0.0:23333 --max-concurrent 5 --serve-token "secret_token_123"
 ```
 
 ---
 
 ## 2. 安全设计与防护规范
 
-1. **非回环监听安全校验**：当服务监听地址设为非回环（如 `0.0.0.0` 或局域网 IP）时，**必须配置 `--serve-token`**，否则程序会拒绝启动以保护系统安全。
-2. **请求头鉴权**：配置 `--serve-token` 后，客户端的所有 API 请求必须携带 `X-Serve-Token: <token>` 请求头，否则将直接返回 `401 Unauthorized`。
-3. **入参安全过滤**：通过 API 提交的任务（`/add-task`）中，任何可能引发任意代码执行、凭据泄露或路径穿越的参数字段（如 `ffmpegPath`、`aria2cArgs`、`workDir`、`insecure`、`host` 白名单覆盖等）均会被服务端强制忽略。
-4. **反向代理建议**：内置服务仅支持 HTTP；在公网或跨网络环境下部署时，请务必前置 Nginx 或 Caddy 等 HTTPS 反向代理。
+1. **非回环监听强制 Token**：监听地址设为非 `127.0.0.1`（如 `0.0.0.0`）时，**必须显式提供 `--serve-token`**，否则服务将直接拒绝启动退出。
+2. **鉴权请求头**：启用 `--serve-token` 后，所有客户端请求均需携带请求头 `X-Serve-Token: <token>`，否则返回 `401 Unauthorized`。
+3. **入参安全性过滤**：为防止远程代码执行或任意文件读取，API 提交的配置中以下危险字段一律被强制忽略：`FFmpegPath`、`Mp4boxPath`、`Aria2cPath`、`Aria2cArgs`、`WorkDir`、`Insecure`、`Host`、`ConfigFile`。
+4. **反代与加密**：由于内置 HTTP 服务器不包含 HTTPS 传输加密，公网开放时强烈建议配置 Nginx / Caddy 反向代理。
 
 ---
 
 ## 3. REST API 接口规范
 
-所有返回均为标准 JSON 格式。如果开启了 `--serve-token`，请在请求头附带 `X-Serve-Token`。
+### 3.1 接口概览
 
-### 3.1 添加任务
-- **Endpoint**: `POST /add-task`
-- **Request Body**: JSON 对象（至少包含 `Url` 字段，可选用 `MyOption` 字段）
+| 接口 | 方法 | 说明 | 成功状态码 |
+| :--- | :--- | :--- | :--- |
+| `/add-task` | `POST` | 提交新下载任务到执行/排队队列 | `202 Accepted` |
+| `/get-tasks/` | `GET` | 获取所有任务列表（运行中 + 已完成） | `200 OK` |
+| `/get-tasks/running` | `GET` | 获取当前正在下载中的任务列表 | `200 OK` |
+| `/get-tasks/finished` | `GET` | 获取所有已完成（成功或失败）的任务列表 | `200 OK` |
+| `/get-tasks/{id}` | `GET` | 根据 TaskId (JobId) 或 Aid 查询特定任务详情 | `200 OK` / `404` |
+| `/cancel/{id}` | `POST` | 取消正在排队或执行中的任务 | `200 OK` / `404` |
+| `/remove-finished` | `DELETE` | 清理移除所有已完成的任务记录 | `200 OK` |
+| `/remove-finished/failed` | `DELETE` | 仅清理移除失败的任务记录 | `200 OK` |
+| `/remove-finished/{id}` | `DELETE` | 清理指定的已完成任务记录 | `200 OK` |
+
+---
+
+### 3.2 接口详细请求与返回
+
+#### 添加任务 (`POST /add-task`)
+- **Request Headers**:
+  - `Content-Type: application/json`
+  - `X-Serve-Token: secret_token_123` (若服务端已配置)
+- **Request Body**:
   ```json
   {
     "Url": "https://www.bilibili.com/video/BV1qt4y1X7TW",
     "UseTvApi": true,
     "DownloadDanmaku": true,
-    "SelectPage": "1-3"
+    "EncodingPriority": "hevc,av1,avc",
+    "DfnPriority": "1080P 高码率, 1080P 高清",
+    "SelectPage": "1"
   }
   ```
-- **Response**:
-  - `202 Accepted`：成功入队，返回任务唯一标识 JobId：
-    ```json
-    { "TaskId": "d3b07384-d113-469e-a864-7e9b04f7c123" }
-    ```
-  - `400 Bad Request`：请求体解析失败或参数无效。
-  - `429 Too Many Requests`：任务队列达到上限（最大并发槽位 × 9）。
+- **Response (`202 Accepted`)**:
+  ```json
+  {
+    "TaskId": "c7a8b9e0-1234-5678-90ab-cdef12345678"
+  }
+  ```
+- **错误状态码**：
+  - `400 Bad Request`：请求体不是合法 JSON 或缺少 `Url`。
+  - `401 Unauthorized`：缺少或错误的 `X-Serve-Token`。
+  - `429 Too Many Requests`：排队队列已满（排队队列上限为 `--max-concurrent` × 9）。
 
-### 3.2 获取全部任务
-- **Endpoint**: `GET /get-tasks/`
-- **Response**: `200 OK`，包含运行中与已完成的任务集合。
-
-### 3.3 获取正在运行的任务
-- **Endpoint**: `GET /get-tasks/running`
-- **Response**: `200 OK`，当前正在下载中的任务数组。
-
-### 3.4 获取已完成的任务
-- **Endpoint**: `GET /get-tasks/finished`
-- **Response**: `200 OK`，所有已完成（成功或失败）的任务数组。
-
-### 3.5 查询特定任务详情
-- **Endpoint**: `GET /get-tasks/{id}`
-- **Path Param**: `{id}` 为添加任务时返回的 `TaskId`（JobId），或兼容的视频 `Aid`。
-- **Response**: `200 OK` 返回 `DownloadTask` 详情对象；若未找到返回 `404 Not Found`。
-
-### 3.6 取消任务
-- **Endpoint**: `POST /cancel/{id}`
-- **Response**:
-  - `200 OK`：取消成功。
-  - `404 Not Found`：任务不存在或已完成。
-
-### 3.7 清理已完成的任务记录
-- **`DELETE /remove-finished`**：清理所有已完成的任务记录。
-- **`DELETE /remove-finished/failed`**：仅清理所有失败的任务记录。
-- **`DELETE /remove-finished/{id}`**：清理指定 ID 的已完成任务记录。
+#### 查询任务详情 (`GET /get-tasks/{id}`)
+- **Response (`200 OK`)**:
+  ```json
+  {
+    "JobId": "c7a8b9e0-1234-5678-90ab-cdef12345678",
+    "Aid": "170001",
+    "Title": "测试视频",
+    "Pic": "http://i0.hdslb.com/bfs/archive/xxx.jpg",
+    "TotalPages": 1,
+    "Progress": 100.0,
+    "Status": "Finished",
+    "IsSuccessful": true,
+    "ErrorReason": ""
+  }
+  ```
 
 ---
 
-## 4. Docker 容器化部署
+## 4. 客户端调用代码示例
 
-本项目提供了基于 **Native AOT** 编译的超轻量 Docker 镜像，无需在容器内安装 .NET 运行时。
-
-### 4.1 构建镜像
+### cURL 示例
 ```bash
-docker build -t bbdown .
+# 提交任务
+curl -X POST http://127.0.0.1:23333/add-task \
+     -H "Content-Type: application/json" \
+     -H "X-Serve-Token: secret_token_123" \
+     -d '{"Url": "BV1qt4y1X7TW", "UseTvApi": true}'
+
+# 查询状态
+curl -H "X-Serve-Token: secret_token_123" http://127.0.0.1:23333/get-tasks/running
 ```
 
-### 4.2 运行容器
+### Python (requests) 示例
+```python
+import requests
+
+SERVER_URL = "http://127.0.0.1:23333"
+HEADERS = {"X-Serve-Token": "secret_token_123"}
+
+# 1. 提交下载任务
+payload = {
+    "Url": "https://www.bilibili.com/video/BV1qt4y1X7TW",
+    "DownloadDanmaku": True
+}
+resp = requests.post(f"{SERVER_URL}/add-task", json=payload, headers=HEADERS)
+task_id = resp.json().get("TaskId")
+print(f"Task submitted with ID: {task_id}")
+
+# 2. 轮询进度
+status_resp = requests.get(f"{SERVER_URL}/get-tasks/{task_id}", headers=HEADERS)
+print(status_resp.json())
+```
+
+---
+
+## 5. Docker 与 Docker Compose 部署
+
+### 5.1 Docker Compose 一键启动 (`docker-compose.yml`)
+
+在服务器上创建 `docker-compose.yml`：
+
+```yaml
+version: '3.8'
+
+services:
+  bbdown-server:
+    image: aliveranme/bbdown:latest
+    container_name: bbdown-service
+    restart: unless-stopped
+    ports:
+      - "23333:23333"
+    volumes:
+      - /mnt/storage/downloads:/app/downloads   # 挂载下载产物目录
+      - /mnt/storage/bbdown_config:/app/data    # 挂载 BBDown.data / device.wvd
+    command:
+      - "serve"
+      - "-l"
+      - "http://0.0.0.0:23333"
+      - "--max-concurrent"
+      - "5"
+      - "--serve-token"
+      - "your_super_secret_token"
+```
+
+启动命令：
+```bash
+docker compose up -d
+```
+
+### 5.2 宿主机直接使用 Docker CLI
+
 ```bash
 docker run -d \
   --name bbdown \
+  --restart unless-stopped \
   -p 23333:23333 \
-  -v /volume1/downloads:/app/downloads \
-  -v /volume1/bbdown_data:/app/data \
-  bbdown \
-  serve -l http://0.0.0.0:23333 --serve-token "your_secure_token"
+  -v $(pwd)/downloads:/app/downloads \
+  -v $(pwd)/config:/app/data \
+  aliveranme/bbdown:latest \
+  serve -l http://0.0.0.0:23333 --serve-token "your_super_secret_token"
 ```
-
-> **挂载说明**：
-> - `/app/downloads`：挂载宿主机的下载存储目录。
-> - `/app/data`：挂载存放 `BBDown.data`（账号登录凭据）及 `device.wvd`（DRM 凭证）的目录。
