@@ -1,26 +1,19 @@
 # 开发者指南与编译构建 (Developer Guide)
 
-本文档为希望参与 BBDown 开发、修改源码或自行从源码构建独立二进制/Docker 镜像的开发者提供完整指引。
+> 本文档为希望参与 BBDown 代码开发、修改源码或自行从源码构建独立 Native AOT 单文件二进制与轻量 Docker 镜像的开发者提供完整指引。
 
 ---
 
-## 1. 开发环境要求
+## 1. 开发环境准备
 
 - **.NET SDK**：[.NET 10.0 SDK](https://dotnet.microsoft.com/download) 或更高版本
-- **开发工具**：Visual Studio 2022+ / JetBrains Rider / VS Code (配合 C# Dev Kit)
-- **操作系统**：Windows 10/11、macOS (Intel/Apple Silicon) 或 Linux (x64/arm64)
+- **IDE 与工具**：Visual Studio 2022+ / JetBrains Rider / VS Code (配合 C# Dev Kit)
+- **支持的操作系统**：Windows 10/11、macOS (Intel/Apple Silicon) 或 Linux (x64/arm64)
 - **外部依赖**：[FFmpeg](https://ffmpeg.org/)（测试混流流程时需要）
 
 ---
 
-## 2. 源码克隆与工程结构
-
-```bash
-git clone https://github.com/aliveranme/BBDown.git
-cd BBDown
-```
-
-### 目录与解决方案划分
+## 2. 源码仓库结构
 
 ```
 BBDown/
@@ -37,22 +30,24 @@ BBDown/
 
 ## 3. 本地编译与测试
 
-### 还原依赖与常规构建
+### 3.1 还原依赖与常规构建
 ```bash
 # 还原 NuGet 依赖
 dotnet restore
 
-# Debug 构建
+# Debug 编译构建
 dotnet build
 
-# 运行单元测试
+# 运行全套单元测试
 dotnet test
 ```
 
-### 本地启动调试
+### 3.2 本地运行与调试
 ```bash
+# 查看帮助
 dotnet run --project BBDown -- --help
-# 或直接传入测试视频
+
+# 调试运行视频解析
 dotnet run --project BBDown -- -I "https://www.bilibili.com/video/BV1qt4y1X7TW"
 ```
 
@@ -60,11 +55,11 @@ dotnet run --project BBDown -- -I "https://www.bilibili.com/video/BV1qt4y1X7TW"
 
 ## 4. Native AOT 独立发布构建
 
-BBDown 深度适配了 .NET 的 **Native AOT (提前编译)** 技术：
-- **极小体积与零依赖**：生成真正的单文件原生 ELF/PE/Mach-O 二进制，目标机器**无需安装任何 .NET Runtime**。
-- **毫秒级极速冷启动**：无 JIT 编译开销，适合频繁作为 CLI 命令调用。
+BBDown 深度适配了 .NET 的 **Native AOT (Ahead-Of-Time 提前编译)** 技术：
+- **零运行时依赖**：编译直接生成目标平台原生机器码（ELF / PE / Mach-O），宿主机器**无需预装任何 .NET Runtime**。
+- **极致冷启动速度**：省去 JIT 即时编译，实现毫秒级快速启动。
 
-### 常用平台发布命令
+### 4.1 各平台发布命令
 
 ```bash
 # 1. Windows (x64)
@@ -83,16 +78,15 @@ dotnet publish BBDown -c Release -r osx-arm64 -o ./dist/osx-arm64
 dotnet publish BBDown -c Release -r osx-x64 -o ./dist/osx-x64
 ```
 
-> **AOT 开发注意事项**：
-> 由于 Native AOT 会在编译时进行全程序剪裁（Trim），在新增功能或数据模型时：
-> - 避免使用不可推断的动态反射（Dynamic Reflection）。
-> - JSON 序列化请优先使用 `System.Text.Json` 源生成器（Source Generator）以确保强类型 AOT 兼容。
+> [!WARNING]
+> **Native AOT 开发约束**：
+> 由于 Native AOT 会在编译期执行静态代码裁剪（Trim）：
+> 1. 请避免使用无法推断类型的动态反射（Dynamic Reflection）。
+> 2. JSON 序列化请务必使用 `System.Text.Json` 源生成器（Source Generator）上下文以确保 AOT 强类型支持。
 
 ---
 
 ## 5. Docker 镜像构建
-
-项目根目录的 `Dockerfile` 采用多阶段构建，在构建阶段利用 AOT 编译为静态二进制，运行阶段基于极简的 Alpine/Debian 基础镜像，镜像体积通常仅几十 MB：
 
 ```bash
 # 构建本地镜像
@@ -104,9 +98,17 @@ docker run --rm bbdown:latest --help
 
 ---
 
-## 6. 提交贡献与规范
+## 6. 贡献规范
 
-欢迎提交 Pull Request！提交前请确保：
-1. 本地执行 `dotnet test` 所有测试用例均通过。
-2. 代码符合 `.editorconfig` 规范。
-3. 任何新增的 CLI 选项或功能请同步更新 [docs/wiki/](file:///F:/Projects/BBDown/docs/wiki) 中的相关 Wiki 文档。
+欢迎提交 Issue 与 Pull Request！提交前请确保：
+1. 本地执行 `dotnet test` 确保所有测试用例均通过。
+2. 代码格式符合根目录 `.editorconfig` 规范。
+3. 任何新增的 CLI 选项或功能改动请同步更新 [docs/wiki/](file:///F:/Projects/BBDown/docs/wiki) 中的相关 Wiki 文档。
+
+---
+
+### 🧭 快速跳转
+
+| 上一篇 | 目录导航 | 下一篇 |
+| :--- | :---: | ---: |
+| ⬅️ [内部架构与设计原理](Architecture-and-Design) | 📑 [返回目录](Home) | [常见问题与故障排查](FAQ-and-Troubleshooting) ➡️ |

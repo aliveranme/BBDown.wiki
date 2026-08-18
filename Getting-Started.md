@@ -1,30 +1,30 @@
 # 快速上手 (Getting Started)
 
-本章节介绍 BBDown 的安装获取、外部依赖工具准备以及最基本的使用示例。
+> 本文档指导你如何在各操作系统中安装 BBDown、准备必要的音视频混流外部依赖，并掌握最基础的音视频下载操作。
 
 ---
 
-## 1. 获取 BBDown
+## 1. 程序获取与安装
 
-### 方式一：下载预编译可执行文件（推荐）
-前往 GitHub Releases 页面下载适合你操作系统的压缩包：
-- **正式发布版**：[Releases · aliveranme/BBDown](https://github.com/aliveranme/BBDown/releases)
-- **CI 自动构建版**：[GitHub Actions 构建产物](https://github.com/aliveranme/BBDown/actions)
+### 1.1 下载预编译发布版（推荐）
+BBDown 为 Windows、Linux 与 macOS 提供了开箱即用的原生单文件可执行程序：
+- **正式发布版**：[GitHub Releases · aliveranme/BBDown](https://github.com/aliveranme/BBDown/releases)
+- **CI 最新构建版**：[GitHub Actions 构建产物](https://github.com/aliveranme/BBDown/actions)
 
-解压后即可得到单文件可执行程序 `BBDown`（Windows 下为 `BBDown.exe`）。
+下载对应系统架构的压缩包并解压，即可直接在终端运行 `BBDown`（Windows 下为 `BBDown.exe`）。
 
-### 方式二：从源码编译构建
-需要安装 [.NET 10 SDK](https://dotnet.microsoft.com/download)：
+### 1.2 从源码编译构建
+若需本地定制或二次开发，需要安装 [.NET 10.0 SDK](https://dotnet.microsoft.com/download)：
 
 ```bash
-# 克隆仓库
+# 1. 克隆代码仓库
 git clone https://github.com/aliveranme/BBDown.git
 cd BBDown
 
-# 编译主项目
+# 2. 编译发布 Release 版本
 dotnet build -c Release
 
-# 运行
+# 3. 运行验证
 ./BBDown/bin/Release/net10.0/BBDown --help
 ```
 
@@ -32,65 +32,85 @@ dotnet build -c Release
 
 ## 2. 外部依赖工具准备
 
-BBDown 采用音视频分离下载方案（分别下载最高码率的视频流与音频流），下载完成后会自动调用外部混流工具合并为 `.mp4` 文件。
+BBDown 采用高保真音视频分离下载架构（分别拉取最高码率的独立视频轨与音频轨），下载完成后会自动调用外部混流工具合并为标准 `.mp4` 容器。
 
-### 混流工具（二选一，必备）
+### 2.1 混流工具（必备）
 
-| 工具 | 推荐用途 | 获取方式 |
+| 工具名称 | 适用场景 | 获取途径 |
 | :--- | :--- | :--- |
-| **FFmpeg**（推荐） | 普通视频、HDR、8K、杜比视界（需要 5.0+）混流 | [FFmpeg 官方下载](https://ffmpeg.org/download.html) 或 [Gyan Builds (Windows)](https://www.gyan.dev/ffmpeg/builds/) |
-| **MP4Box** | 杜比视界早期混流替代方案 | [GPAC 下载](https://gpac.wp.imt.fr/downloads/) |
+| **FFmpeg** *(强烈推荐)* | 普通视频、HDR、8K、杜比视界 (需 5.0+)、杜比全景声混流 | [FFmpeg 官网](https://ffmpeg.org/download.html) 或 [Gyan Builds (Windows)](https://www.gyan.dev/ffmpeg/builds/) |
+| **MP4Box** | 早期杜比视界混流替代方案 | [GPAC 官方下载](https://gpac.wp.imt.fr/downloads/) |
 
-> **配置建议**：
+> [!TIP]
+> **配置推荐**：
 > 1. 将 `ffmpeg.exe`（或 `MP4Box.exe`）所在目录添加到系统的环境变量 `PATH` 中。
-> 2. 或者直接将 `ffmpeg.exe` 放在与 `BBDown.exe` 相同的目录下。
-> 3. 若放置在自定义路径，可在运行时通过 `--ffmpeg-path <path>` 或 `--mp4box-path <path>` 手动指定。
+> 2. 或者直接将 `ffmpeg.exe` 放置在与 `BBDown.exe` 相同的目录下。
+> 3. 若存放在自定义路径，可在运行时通过 `--ffmpeg-path <path>` 或 `--mp4box-path <path>` 显式指定。
 
-### 下载加速工具（可选）
+### 2.2 下载加速工具（可选）
 
-- **aria2c**：如需使用 aria2 代替内置的多线程下载引擎，可下载 [aria2](https://github.com/aria2/aria2/releases) 并加入 `PATH`，运行时追加 `--use-aria2c` 参数。
+- **aria2c**：如需使用 aria2 替代内置的多线程分片下载引擎，请下载 [aria2 二进制文件](https://github.com/aria2/aria2/releases) 并加入 `PATH`，运行时追加 `--use-aria2c` 参数即可。
 
 ---
 
-## 3. 基础下载示例
+## 3. 基础下载实战
 
-### 下载单个普通视频
-直接传入视频播放地址或 BV 号：
+### 3.1 下载单个普通视频
+直接传入视频播放页链接、BV 号或 AV 号：
 ```bash
+# 完整 URL
 BBDown "https://www.bilibili.com/video/BV1qt4y1X7TW"
-# 或直接传入 BV 号
+
+# 简写 BV 号
 BBDown BV1qt4y1X7TW
 ```
 
-### 使用 TV 接口解析下载
-TV 端接口通常对大 UP 主无视频水印，且部分源具备不同编码策略：
+### 3.2 使用 TV 端接口解析（无水印）
+TV 端接口不仅通常没有视频水印，且具备独立的 CDN 调度：
 ```bash
 BBDown -t "https://www.bilibili.com/video/BV1qt4y1X7TW"
 ```
 
-### 仅查看视频流与分 P 信息（不下载）
-通过 `-I`（`--only-show-info`）查看视频详细参数与所有可用音视频轨道：
+### 3.3 仅查看流信息（不下载）
+使用 `-I`（`--only-show-info`）快速探测该视频包含的全部清晰度、帧率、编码及分 P 列表：
 ```bash
 BBDown -I "https://www.bilibili.com/video/BV1qt4y1X7TW"
 ```
 
-### 交互式选择画质与音轨
-通过 `-i`（`--interactive`）在终端中列出所有可选清晰度与编码，输入序号确认：
+### 3.4 交互式选择画质与编码
+使用 `-i`（`--interactive`）在终端中弹出可视化的多流选择菜单：
 ```bash
 BBDown -i "https://www.bilibili.com/video/BV1qt4y1X7TW"
 ```
 
-### 下载番剧 / 电影全集
-通过 `-p ALL` 下载番剧列表中的全部剧集：
+### 3.5 批量下载番剧 / 电影全集
+配合 `-p ALL` 下载当前番剧或合集的所有剧集：
 ```bash
 BBDown -p ALL "https://www.bilibili.com/bangumi/play/ss33073"
 ```
 
 ---
 
-## 4. 输出产物说明
+## 4. 输出产物与临时文件解析
 
-在默认配置下，BBDown 在当前执行目录下生成以下文件：
-- `<标题>.mp4`：合并了最佳视频轨、音频轨以及外挂字幕/章节信息的最终视频文件。
-- `<标题>.srt` / `<标题>.ass`：若包含字幕且未跳过，字幕会自动嵌入 MP4 并额外保留一份转换好的文本字幕。
-- `<标题>.xml`：若开启 `-d`（`--download-danmaku`），弹幕将保存为 XML 文件。
+下载完成后，BBDown 会在当前工作目录下产出以下文件：
+
+```
+工作目录/
+├── <视频标题>.mp4             # 最终混流生成的完整音视频文件
+├── <视频标题>.srt / .ass       # 外挂字幕文本文件（若视频包含字幕）
+├── <视频标题>.xml              # 弹幕数据文件（需添加 -d 参数）
+├── <视频标题>.comments.json    # 评论区数据导出（需添加 --comments 参数）
+└── .segs/                     # 直播录制分段临时目录（仅 live 子命令产生）
+```
+
+> [!NOTE]
+> 下载过程中产生的 `.vclip`（视频分片）与 `.aclip`（音频分片）临时文件会在混流完成后被程序自动清理。若下载被意外中断，下次在同一目录下运行相同命令将自动进行断点续传。
+
+---
+
+### 🧭 快速跳转
+
+| 上一篇 | 目录导航 | 下一篇 |
+| :--- | :---: | ---: |
+| ⬅️ [知识库首页](Home) | 📑 [返回目录](Home) | [全命令行参数详解](CLI-Reference) ➡️ |

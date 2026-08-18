@@ -1,92 +1,90 @@
 # 账号登录与鉴权指南 (Authentication)
 
-本文档介绍如何在 BBDown 中配置 B 站账号凭据，以解锁 1080P 高码率、4K、8K、杜比视界/全景声、付费课程、UP 主全量稿件以及稍后再看列表等特权内容。
+> 本文档介绍如何在 BBDown 中配置与维护 B 站账号登录凭据，以解锁 1080P 高码率、4K、8K、杜比视界/全景声、付费课程、UP 主全量投稿及稍后再看等受保护内容。
 
 ---
 
-## 为什么要登录？
+## 1. 登录权限与收益对照
 
-未登录（游客身份）时，B 站接口通常存在以下限制：
-- **画质限制**：最高仅能获取 480P 或普通 720P 画质。
-- **内容限制**：大会员专享番剧、杜比音视频、Hi-Res 音轨、充电专属视频无法解析。
-- **功能限制**：无法批量拉取 UP 主全部投稿、无法访问个人「稍后再看」列表。
+| 账号状态 | 可获最高画质 | 音频规格 | 特殊功能与权限 |
+| :--- | :--- | :--- | :--- |
+| **未登录 (游客)** | 480P / 普通 720P | 普通 128kbps AAC | 仅能下载普通公开单视频 |
+| **普通登录账号** | 1080P 高清 (部分源) | 320kbps AAC | 可下载个人公开列表、无水印 TV 源 |
+| **大会员账号** | 1080P60 / 4K / 8K / HDR / 杜比视界 | 杜比全景声 / 无损 FLAC / Hi-Res | 番剧全集、UP 主全量稿件、稍后再看 |
+| **付费/已充电账号** | 购买课程最高画质 / 完整充电内容 | 完整音频规格 | 配合 `--decrypt-drm` 解密付费课程 |
 
 ---
 
-## 1. 扫码登录方式（推荐）
+## 2. 扫码登录方式（推荐）
 
-### 网页端扫码登录 (WEB)
-在终端执行以下命令：
+### 2.1 网页端扫码登录 (WEB)
+在终端中执行以下命令：
 ```bash
 BBDown login
 ```
-终端会渲染出二维码（支持控制台字符渲染）：
-1. 打开手机哔哩哔哩 APP 扫描终端中的二维码。
-2. 在手机上点击「确认登录」。
-3. 登录成功后，凭据将自动保存至程序同目录下的 **`BBDown.data`** 文件中。
-4. 后续执行 `BBDown <URL>` 时会自动读取此凭据，无需重复登录或手动传参。
+1. 终端将自动渲染出 ASCII 字符二维码。
+2. 打开手机哔哩哔哩 APP 扫码并点击「确认登录」。
+3. 登录成功后，凭据将安全保存在程序同级目录的 **`BBDown.data`** 文件中。
+4. 后续执行任何下载命令均会自动静默加载该凭据，无需每次手动传参。
 
-### 云视听小电视扫码登录 (TV)
-如果需要经常使用 `-t`（TV 接口）下载无水印源或电视端专享资源：
+### 2.2 云视听小电视扫码登录 (TV)
+如果需要经常使用 `-t`（TV 端接口）下载无水印源或专享视频：
 ```bash
 BBDown logintv
 ```
-1. 使用手机 B 站 APP 扫码并确认授权。
-2. 凭据将保存在同目录下的 **`BBDownTV.data`** 文件中。
-3. 执行 `BBDown -t <URL>` 时将自动加载该凭据。
+- 授权成功后，凭据将保存在同级目录的 **`BBDownTV.data`** 文件中。
 
-> **Linux/macOS 平台提示**：
-> 如果在非 Windows 系统上执行 `login` 报 `The type initializer for 'Gdip' threw an exception`，是因为缺少 `libgdiplus` 库。可安装 `libgdiplus` 或通过手动传入 Cookie 解决。
-
----
-
-## 2. APP 接口 Token 提取与使用
-
-B 站官方 APP 接口（`-a` / `--use-app-api`）需要 `access_token` 进行鉴权：
-
-### 快速复用 TV 凭据
-根据社区经验，TV 登录生成的 `access_token` 可以直接用于 APP 接口：
-- 直接将 `BBDownTV.data` 文件复制一份并重命名为 **`BBDownApp.data`**。
-- 程序执行 `BBDown -a <URL>` 时便会自动加载该文件中的 token。
-
-### 手动抓包提取 Token
-在手机 APP 或模拟器上抓包（如 HTTP Toolkit / Charles / Fiddler）：
-1. 观察发往 B 站 API 的请求 Header。
-2. 找到键名为 `authorization` 的项，其值形如 `identify_v1 5227************1`。
-3. 其中的字符串 `5227************1` 即为 `access_token`。
-4. 运行时通过 `--access-token` 传入：
-   ```bash
-   BBDown -a --access-token "5227************1" "https://www.bilibili.com/video/BV1qt4y1X7TW"
-   ```
+> [!TIP]
+> **APP 端凭据复用小技巧**：
+> TV 端生成的 `access_token` 可以直接用于 APP 端接口。只需将生成的 `BBDownTV.data` 复制一份并重命名为 **`BBDownApp.data`**，即可直接享受 `BBDown -a <URL>` APP 接口解析。
 
 ---
 
-## 3. 手动加载 Cookie 字符串
+## 3. 手动凭据注入 (CI/CD 与无头环境)
 
-如果你不想在本地保存 `.data` 文件，或者在自动化脚本 / CI 中运行，可直接通过 `-c` 参数注入 Cookie：
+在服务器无头环境、自动化脚本或容器中运行时，可以通过参数直接注入凭据：
 
+### 3.1 注入 Cookie 字符串 (`-c`)
 ```bash
 BBDown -c "SESSDATA=xxxxxx; bili_jct=xxxxxx; DedeUserID=xxxxxx" "https://www.bilibili.com/video/BV1qt4y1X7TW"
 ```
+> [!NOTE]
+> 在浏览器登录 B 站，按 `F12` 打开控制台，在 Application -> Cookies 中复制 `SESSDATA` 键值即可（通常只需 `SESSDATA` 即可通过大会员身份鉴权）。
 
-> **提取提示**：在浏览器登录 B 站，按 `F12` 打开开发者工具，在「网络 (Network)」或「应用 (Application) -> Cookies」中复制 `SESSDATA` 即可（通常只需要 `SESSDATA` 即可完成大会员身份鉴权）。
-
----
-
-## 4. 充电专属视频处理
-
-对于 UP 主发布的充电专属视频：
-- **已充电账号**：登录该账号后直接运行 `BBDown <URL>`，即可正常下载完整超清视频。
-- **未充电账号 / 游客**：B 站接口在未授权时不会返回报错，而是直接下发几分钟的试看片段（时长字段却声称完整长度）。
-  - **默认防护**：BBDown 会在下载前自动检测到该情况并**主动中止退出**，避免用户下载到残缺损坏文件。
-  - **允许试看**：如果确实需要下载该几分钟的试看片段，可显式追加 `--allow-preview` 参数。下载的文件名将带有 `[试看]` 标识。
+### 3.2 注入 Access Token (`--access-token`)
+```bash
+BBDown -a --access-token "5227************1" "https://www.bilibili.com/video/BV1qt4y1X7TW"
+```
 
 ---
 
-## 5. 凭据文件清单
+## 4. 充电专属视频防御机制
 
-| 文件名 | 对应模式 | 作用 |
-| :--- | :--- | :--- |
-| `BBDown.data` | WEB 网页端 | 保存网页扫码获得的 Cookie 与 Session 信息 |
-| `BBDownTV.data` | TV 小电视端 | 保存 TV 扫码获得的 Access Token 与 Refresh Token |
-| `BBDownApp.data` | APP 移动端 | 保存 APP 接口使用的 Access Token |
+UP 主设置的充电专属稿件在当前账号未充电时，B 站接口不会报错，而是照常下发前几分钟的试看片段。
+
+```
+[警告] 充电专属视频
+当前账号没有该UP主的充电权限，接口只返回了 00:06:29 的试看片段（完整视频 02:23:48）
+已跳过。如需下载试看片段，请加 --allow-preview
+```
+
+- **默认安全防御**：BBDown 会自动比对声明时长与实际媒体流时长，发现试看片段时立即**主动终止并返回退出码 2**，防止错误生成残损文件。
+- **允许试看片段**：若确实需要保留前几分钟试看内容，可显式追加 `--allow-preview`，产出文件名将包含 `[试看]` 标识。
+
+---
+
+## 5. 凭据文件管理速查
+
+| 凭据文件 | 对应接口模式 | 对应命令 | 包含核心内容 |
+| :--- | :--- | :--- | :--- |
+| `BBDown.data` | WEB 网页端 | `BBDown login` | SESSDATA、bili_jct、DedeUserID、有效期 |
+| `BBDownTV.data` | TV 小电视端 | `BBDown logintv` | TV Access Token、Refresh Token、Mid |
+| `BBDownApp.data` | APP 移动端 | 手动复制或抓包 | APP Access Token |
+
+---
+
+### 🧭 快速跳转
+
+| 上一篇 | 目录导航 | 下一篇 |
+| :--- | :---: | ---: |
+| ⬅️ [全命令行参数详解](CLI-Reference) | 📑 [返回目录](Home) | [配置文件与命名规则](Configuration-and-Templates) ➡️ |

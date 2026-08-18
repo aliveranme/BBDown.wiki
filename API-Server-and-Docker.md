@@ -1,18 +1,18 @@
 # API 服务器与 Docker 部署 (API Server & Docker)
 
-BBDown 内置了高性能 HTTP API 服务器模式（`BBDown serve`），允许通过 RESTful API 在后台运行下载服务，支持任务并发调度、排队队列管理、状态查询以及 Docker 容器化部署。
+> 本文档介绍 BBDown 内置的轻量级 HTTP API 服务器模式（`BBDown serve`），包括任务调度、RESTful API 端点规范、安全鉴权以及 Docker / Docker Compose 容器化部署方案。
 
 ---
 
 ## 1. 启动 API 服务器
 
-### 基本启动
+### 1.1 基本启动
 ```bash
 BBDown serve
 ```
 默认在本地回环地址 `http://127.0.0.1:23333` 启动，最大并发槽位为 3。
 
-### 命令行选项
+### 1.2 命令行选项
 
 | 短选项 | 长选项 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -20,7 +20,7 @@ BBDown serve
 | | `--max-concurrent` | `3` | 最大同时执行下载的任务数量 |
 | | `--serve-token` | *(无)* | API 访问安全鉴权令牌 |
 
-### 生产环境启动示例
+### 1.3 生产环境启动示例
 ```bash
 BBDown serve -l http://0.0.0.0:23333 --max-concurrent 5 --serve-token "secret_token_123"
 ```
@@ -102,7 +102,7 @@ BBDown serve -l http://0.0.0.0:23333 --max-concurrent 5 --serve-token "secret_to
 
 ## 4. 客户端调用代码示例
 
-### cURL 示例
+### 4.1 cURL 示例
 ```bash
 # 提交任务
 curl -X POST http://127.0.0.1:23333/add-task \
@@ -114,7 +114,7 @@ curl -X POST http://127.0.0.1:23333/add-task \
 curl -H "X-Serve-Token: secret_token_123" http://127.0.0.1:23333/get-tasks/running
 ```
 
-### Python (requests) 示例
+### 4.2 Python (requests) 示例
 ```python
 import requests
 
@@ -141,8 +141,6 @@ print(status_resp.json())
 
 ### 5.1 Docker Compose 一键启动 (`docker-compose.yml`)
 
-在服务器上创建 `docker-compose.yml`：
-
 ```yaml
 version: '3.8'
 
@@ -166,13 +164,12 @@ services:
       - "your_super_secret_token"
 ```
 
-启动命令：
+启动服务：
 ```bash
 docker compose up -d
 ```
 
-### 5.2 宿主机直接使用 Docker CLI
-
+### 5.2 宿主机 Docker CLI 启动
 ```bash
 docker run -d \
   --name bbdown \
@@ -183,3 +180,11 @@ docker run -d \
   aliveranme/bbdown:latest \
   serve -l http://0.0.0.0:23333 --serve-token "your_super_secret_token"
 ```
+
+---
+
+### 🧭 快速跳转
+
+| 上一篇 | 目录导航 | 下一篇 |
+| :--- | :---: | ---: |
+| ⬅️ [Widevine DRM 原生解密](DRM-Decryption) | 📑 [返回目录](Home) | [内部架构与设计原理](Architecture-and-Design) ➡️ |

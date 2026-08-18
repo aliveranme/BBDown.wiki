@@ -1,32 +1,36 @@
-# 命令行参数详解 (CLI Reference)
+# 全命令行参数详解 (CLI Reference)
 
-本文档列出 BBDown 主下载命令的所有参数选项、语法规范、分类详解以及进程退出码定义。
+> 本文档提供 BBDown 主下载命令的所有参数选项、语法规范、分类详述以及进程退出码的完整参考字典。
 
 ---
 
-## 命令行语法
+## 1. 命令行基本语法
 
 ```bash
 BBDown [选项] <URL或标识符>
 ```
 
-`<URL或标识符>` 支持的输入格式：
-- **普通视频**：`https://www.bilibili.com/video/BV1qt4y1X7TW`、`BV1qt4y1X7TW`、`av170001`
-- **番剧/国创/电影/电视剧**：`https://www.bilibili.com/bangumi/play/ss33073`、`ss33073`、`ep12345`
-- **课程/课堂 (Cheese)**：`https://www.bilibili.com/cheese/play/ep12345`
-- **UP主空间**：`https://space.bilibili.com/163637592`
-- **播单/媒体列表**：`https://www.bilibili.com/medialist/play/ml123456`
-- **收藏夹**：`https://space.bilibili.com/163637592/favlist?fid=123456`
+### 1.1 支持的输入格式
+
+| 目标类型 | 示例输入格式 |
+| :--- | :--- |
+| **普通投稿视频** | `https://www.bilibili.com/video/BV1qt4y1X7TW` 或 `BV1qt4y1X7TW` 或 `av170001` |
+| **番剧 / 国创 / 电影 / 纪录片** | `https://www.bilibili.com/bangumi/play/ss33073` 或 `ss33073` 或 `ep12345` |
+| **付费课程 / 课堂 (Cheese)** | `https://www.bilibili.com/cheese/play/ep12345` |
+| **UP 主个人空间全部投稿** | `https://space.bilibili.com/163637592` |
+| **播单 / 媒体列表** | `https://www.bilibili.com/medialist/play/ml123456` |
+| **公开收藏夹** | `https://space.bilibili.com/163637592/favlist?fid=123456` |
+| **合集与系列** | `https://space.bilibili.com/163637592/channel/seriesdetail?sid=12345` |
 
 ---
 
-## 完整参数汇总大表
+## 2. 完整参数速查总表
 
-| 短选项 | 长选项 | 类型/默认值 | 说明 |
+| 短选项 | 长选项 | 类型/默认值 | 功能说明 |
 | :--- | :--- | :--- | :--- |
-| `-t` | `--use-tv-api` | `bool (false)` | 使用 TV 端解析模式（通常无平台水印） |
-| `-a` | `--use-app-api` | `bool (false)` | 使用移动端 APP 解析模式 |
-| | `--use-intl-api` | `bool (false)` | 使用国际版（东南亚/泰国等）解析模式 |
+| `-t` | `--use-tv-api` | `bool (false)` | 使用 TV 端解析接口（通常无台标水印） |
+| `-a` | `--use-app-api` | `bool (false)` | 使用移动端 APP 解析接口 |
+| | `--use-intl-api` | `bool (false)` | 使用国际版（东南亚/泰国等）解析接口 |
 | `-I` | `--only-show-info` | `bool (false)` | 仅解析并展示媒体流与分 P 信息，不下载 |
 | `-i` | `--interactive` | `bool (false)` | 交互式命令行菜单挑选清晰度与音视频流 |
 | | `--show-all` | `bool (false)` | 展示所有分 P 标题与元数据 |
@@ -88,13 +92,38 @@ BBDown [选项] <URL或标识符>
 
 ---
 
-## 进程退出码 (Exit Codes)
+## 3. 分类参数详解
 
-BBDown 在执行完毕后会返回明确的系统退出码，便于在 Shell 脚本、CI/CD 或定时任务中进行自动化分支判断：
+### 3.1 画质与编码决策
+- **`-q, --dfn-priority`**：画质字符串匹配从左至右进行。例如 `-q "8K 超高清, 1080P 高码率, HDR 真彩, 杜比视界, 1080P 高清"`。
+- **`-e, --encoding-priority`**：编码优先级匹配。常用格式：`-e "hevc,av1,avc,flac,eac3,m4a"`。
+- **`--video-ascending` / `--audio-ascending`**：强制使用码率升序决策（最小体积优先），适合移动热点或低配存储设备。
 
-| 退出码 | 含义 | 常见原因 |
-| :--- | :--- | :--- |
-| `0` | **执行成功** | 视频成功下载并混流完成；或正常完成信息解析；或用户主动按 `Ctrl+C` 取消 |
-| `1` | **常规错误** | 视频 URL 无法识别、网络连接超时多次失败、接口返回业务错误（如未登录 404） |
-| `2` | **权限不足 / 充电专属** | 目标为充电专属视频且未加 `--allow-preview`；或无购买权限 |
-| `3` | **外部工具缺失** | 未找到可用的 FFmpeg / MP4Box / aria2c 可执行文件 |
+### 3.2 分 P 高级语法 (`-p, --select-page`)
+- 单个序号：`-p 5`
+- 离散多个：`-p 1,3,7`
+- 范围区间：`-p 1-10`
+- 混合组合：`-p 1-3,7,10-12`
+- 全量剧集：`-p ALL`
+- 最新一集：`-p LAST` 或 `-p LATEST`
+
+---
+
+## 4. 进程系统退出码 (Exit Codes)
+
+BBDown 在执行退出时会返回标准的操作系统退出码：
+
+| 退出码 | 状态描述 | 触发场景 |
+| :---: | :--- | :--- |
+| `0` | **Success (成功)** | 正常完成解析/下载/混流；或用户主动按 `Ctrl+C` 取消 |
+| `1` | **General Error (常规错误)** | URL 无效、解析异常、网络连续重试失败、接口返回 404/风控 |
+| `2` | **Permission Denied (权限受限)** | 充电专属视频（未加 `--allow-preview`）；或账号无观看权限 |
+| `3` | **Tool Missing (工具缺失)** | 混流阶段未在系统或指定路径找到 FFmpeg / MP4Box |
+
+---
+
+### 🧭 快速跳转
+
+| 上一篇 | 目录导航 | 下一篇 |
+| :--- | :---: | ---: |
+| ⬅️ [快速上手](Getting-Started) | 📑 [返回目录](Home) | [账号登录与鉴权](Authentication) ➡️ |
