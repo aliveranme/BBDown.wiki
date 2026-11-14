@@ -22,6 +22,8 @@ BBDown serve
 | | `--trusted-proxy` | *(关闭)* | 信任直连反代追加的 `X-Forwarded-For`（认证失败限速按客户真实 IP 计键）。仅在 serve 前方确有可信反代时启用，否则客户端可伪造 XFF 绕过限速 |
 | | `--notify-webhook` | *(无)* | 任务完成时向该固定地址发送 HTTP POST 回调（服务端配置；`/add-task` 请求体中的回调字段一律被忽略） |
 
+回调覆盖成功、失败和取消的任务终态，包括排队取消及链接解析失败。服务端直连经过校验的回调地址，不使用系统 HTTP 代理；回调发送失败会记录警告。
+
 ### 1.3 生产环境启动示例
 ```bash
 BBDown serve -l http://0.0.0.0:23333 --max-concurrent 5 --serve-token "secret_token_123"
@@ -37,6 +39,7 @@ BBDown serve -l http://0.0.0.0:23333 --max-concurrent 5 --serve-token "secret_to
 2. **鉴权请求头**：启用 `--serve-token` 后，所有客户端请求均需携带请求头 `X-Serve-Token: <token>`，否则返回 `401 Unauthorized`。令牌优先经环境变量 `BBDOWN_SERVE_TOKEN` 注入，避免 `ps` 等进程列表暴露。
 3. **入参安全性过滤**：为防止远程代码执行、凭据外泄或路径穿越，API 提交的配置中以下危险字段一律被强制忽略：`aria2cArgs`、`aria2cPath`、`aria2cProxy`、`ffmpegPath`、`mp4boxPath`、`wvdPath`、`mp4decryptPath`、`workDir`、`insecure`、`forceHttp`、`userAgent`、`notifyWebhook`、`filePattern`、`multiFilePattern`、`drmKeyHex`、`drmKidHex`、`callBackWebHook`、`configFile`（任务固定输出到服务端默认目录模板；重试/超时等数值参数还会被钳制到受控范围）。`host/epHost/tvHost/uposHost` 四个 Host 字段仅接受 B 站官方域名白名单，非官方值一律回落官方默认；`area` 仅接受 `hk`/`tw`/`th`，其余值回落空。
 4. **反代与加密**：由于内置 HTTP 服务器不包含 HTTPS 传输加密，公网开放时强烈建议配置 Nginx / Caddy 反向代理。若前方确有可信反代，可加 `--trusted-proxy` 使认证失败限速按 `X-Forwarded-For` 的客户真实 IP 计键；无反代时切勿启用（客户端可伪造 XFF 绕过限速）。
+5. **浏览器写请求同源校验**：`/add-task`、`/cancel` 与 `/remove-finished` 只接受与 API 请求的 scheme、host、port 完全一致的回环 Origin。浏览器管理页面应与 API 使用同一来源；不同 localhost 端口之间的跨源写请求会被拒绝。不带 Origin 的命令行/API 客户端不受此浏览器检查影响。
 
 ---
 
@@ -81,6 +84,9 @@ BBDown serve -l http://0.0.0.0:23333 --max-concurrent 5 --serve-token "secret_to
     "TaskId": "c7a8b9e0-1234-5678-90ab-cdef12345678"
   }
   ```
+
+> 接口在任务登记并生成 JobId 后返回 `202 Accepted`。URL 解析、下载与完成记录持久化由后台任务处理，不会阻塞 `/add-task` 请求。即使 URL 无法解析，也可凭 JobId 查询失败状态。
+
 - **错误状态码**：
   - `400 Bad Request`：请求体不是合法 JSON。
   - `401 Unauthorized`：缺少或错误的 `X-Serve-Token`。
@@ -169,6 +175,7 @@ services:
     volumes:
       # serve 以进程 CWD（镜像内为 /app）为工作目录：下载产物、bbdown-tasks.json、
       # bbdown-api.log 与 BBDown.data/device.wvd 均在 /app 下。挂载 /app 持久化。
+      # bbdown-tasks.json / bbdown-api.log / BBDown.data 在 Unix 上均为仅属主可读写（chmod 600）。
       - /mnt/storage/bbdown:/app
     command:
       - "serve"

@@ -67,10 +67,11 @@ BBDown [选项] <URL或标识符>
 | | `--danmaku-filter-user` | `string?` | 弹幕发送者 midHash 黑名单过滤（逗号分隔） |
 | | `--comments` | `bool (false)` | 同时下载视频评论区，保存为 JSON |
 | | `--allow-preview` | `bool (false)` | 允许下载充电专属视频的试看片段 |
-| | `--decrypt-drm` | `bool (false)` | 启用原生 C# CDM 尝试解密 DRM 保护视频 |
+| | `--decrypt-drm` | `bool (false)` | 解密 DRM 保护视频（**默认已自动检测并解密**，保留该开关以兼容旧脚本） |
+| | `--no-decrypt-drm` | `bool (false)` | 关闭 DRM 自动检测与解密（不请求 DRM 流，遇到受保护内容按普通失败处理） |
 | | `--key` | `string?` | 手动指定 DRM 解密 Key（16进制字符串） |
 | | `--kid` | `string?` | 手动指定 DRM 密钥 ID（16进制字符串） |
-| | `--wvd-path` | `string ("")` | 手动指定 `device.wvd` 文件路径 |
+| | `--wvd-path` | `string ("")` | 手动指定 `device.wvd` 文件路径（默认用程序目录内置的 device.wvd） |
 | | `--mp4decrypt-path` | `string ("")` | 手动指定 `mp4decrypt` 可执行文件路径 |
 | | `--skip-mux` | `bool (false)` | 跳过混流步骤，保留单独的音视频源文件 |
 | | `--simply-mux` | `bool (false)` | 精简混流（混流时不注入视频描述、UP主等元数据） |
@@ -81,7 +82,7 @@ BBDown [选项] <URL或标识符>
 | | `--access-token` | `string ("")` | 设置 TV / APP 端 Access Token |
 | `-F` | `--file-pattern` | `string ("")` | 单 P 自定义输出文件名模板 |
 | `-M` | `--multi-file-pattern` | `string ("")` | 多 P 自定义输出文件名模板 |
-| | `--work-dir` | `string ("")` | 设置下载产物输出的工作目录 |
+| | `--work-dir` | `string ("")` | 设置下载产物输出的工作目录（未指定时默认程序目录下的 `Download` 文件夹） |
 | | `--config-file` | `string?` | 指定本地配置文件路径（默认读取 `BBDown.config`） |
 | | `--multi-thread` | `bool (true)` | 开启多线程并发分片下载（传 `false` 可关闭） |
 | | `--thread-segment-size` | `int (20)` | 多线程分片大小（单位：MB） |
@@ -97,14 +98,24 @@ BBDown [选项] <URL或标识符>
 | | `--aria2c-args` | `string ("")` | 传给 aria2c 的额外命令行参数 |
 | | `--force-http` | `bool (false)` | 媒体流强制使用 HTTP 协议替代 HTTPS |
 | | `--insecure` | `bool (false)` | 跳过 SSL/TLS 证书有效性校验（抓包调试用） |
-| | `--upos-host` | `string ("")` | 手动指定 CDN / UPOS 流媒体主机域名 |
-| | `--force-replace-host` | `bool (true)` | 强制将边缘 PCDN 域名替换为骨干 CDN 域名 |
+| | `--upos-host` | `string ("")` | 手动指定 CDN / UPOS 流媒体主机域名（该主机返回 404 时自动回退原始地址重试一次） |
+| | `--force-replace-host` | `bool (true)` | 强制将边缘 PCDN 域名替换为骨干 CDN 域名（替换目标返回 404 时自动回退原始地址重试一次） |
 | | `--allow-pcdn` | `bool (false)` | 允许使用边缘 PCDN 节点（不自动替换） |
 | | `--save-archives-to-file`| `bool (false)`| 在程序目录维护 `BBDown.archives` 记录已下载 aid |
 | | `--notify-webhook` | `string?` | 下载完成后发送 HTTP POST 结果通知 |
 | | `--language` | `string ("")` | 设置混流音频流的语言代码（如 `chi`、`jpn`、`eng`） |
 | `-u` | `--user-agent` | `string ("")` | 指定自定义 User-Agent 请求头 |
 | | `--debug` | `bool (false)` | 输出详细调试日志（含请求头与异常堆栈） |
+
+以下为兼容旧版本命令行保留的**隐藏弃用选项**（`--help` 不显示，运行时打印弃用告警并映射到现行选项，不建议新脚本使用）：
+
+| 长选项 | 现行替代 |
+| :--- | :--- |
+| `--aria2c-proxy <host>` | `--aria2c-args`（运行时自动追加该代理参数） |
+| `--only-hevc` / `--only-avc` / `--only-av1` | `--encoding-priority`（运行时自动置顶对应编码） |
+| `--add-dfn-subfix` | `--file-pattern` / `--multi-file-pattern`（模板中加 `[<dfn>]`） |
+| `--no-padding-page-num` | `--file-pattern` / `--multi-file-pattern`（模板自定义分 P 编号格式） |
+| `--bandwith-ascending`（拼写沿袭旧版） | `--video-ascending` 与 `--audio-ascending` |
 
 ---
 
@@ -117,11 +128,14 @@ BBDown [选项] <URL或标识符>
 
 ### 3.2 分 P 高级语法 (`-p, --select-page`)
 - 单个序号：`-p 5`
+- 带前导零的序号：`-p 05`（按整数匹配 P5）
 - 离散多个：`-p 1,3,7`
 - 范围区间：`-p 1-10`
 - 混合组合：`-p 1-3,7,10-12`
 - 全量剧集：`-p ALL`
 - 最新一集：`-p LAST` 或 `-p LATEST`
+
+选择不到分 P 时，错误消息会显示选择项总数和前 20 项。
 
 ---
 
